@@ -1,53 +1,28 @@
-﻿# Targeted Material Price Analysis: Math + Macro Forecaster
+# Material Price Forecaster
 
-## Overview
-The **Hybrid Statistical-Macro Forecaster** is a Python-based analytical engine built with Streamlit that synthesizes quantitative forecasting and macroeconomic qualitative analysis. Designed for procurement professionals and financial analysts, the application reads historical pricing matrices, runs deterministic baseline forecasts (using Holt's Linear Trend), and then audits those mathematical predictions against real-world geopolitical constraints, supply-chain shifts, and global sentiment via the DeepSeek LLM.
+A Streamlit dashboard that turns historical material-price spreadsheets into a chart, a list of large price changes, and one- and three-month baseline forecasts. The app opens with a synthetic polypropylene example and runs locally without an API key.
 
-## Key Features
-- **Deterministic Baseline Forecasting**: Implements Holt's Linear Trend calculation from the `statsmodels` library to project 1-month and 3-month raw price estimates based on historical trajectory.
-- **Automated High-Volatility Event Detection**: Parses irregular time series frameworks to detect statistically significant price shifts directly correlated to user-defined sensitivity thresholds (5% to 20%).
-- **Macro-Sentiment Auditing**: Connects to the DeepSeek Chat API (`deepseek-chat`) to query specific geopolitical, trade, and inflationary conditions surrounding historically volatile dates, assessing whether to follow or override the deterministic baseline trend.
-- **Interactive Visualization**: Leverages `plotly` to graph the historical trajectory of the selected commodity, adjusting dynamically to specific products extracted logically from multi-sheet Excel matrices.
-- **Modular Data Processing**: Robust pandas integration handling diverse date formats, incomplete data series, and large multi-sheet chronological Excel reports common in industrial procurement.
+## Run locally
 
-## Architecture & Technology Stack
-- **Frontend / Core Framework**: `Streamlit` — For rapid prototyping, state management, and intuitive UX/UI.
-- **Data Engineering**: `Pandas`, `NumPy` — Used for time-series isolation, regularization, and mathematical aggregations.
-- **Predictive Modeling**: `Statsmodels` — Specifically employing Holt's Exponential Smoothing to handle linear trends effectively.
-- **AI / LLM Integration**: Generative AI via `OpenAI` client pointing to the **DeepSeek API** to construct rigid, JSON-formatted synthesis of macro correlations and automated audits.
-- **Data Visualization**: `Plotly Express` — Producing interactive, clean chronological graphs with unified hovering logic.
+Requires Python 3.11 or 3.12.
 
-## Usage Guide
-1. **Upload Dataset**: Supply a chronological pricing Excel sheet (supports `.xlsx` and `.xls`). Ensure a column containing descriptors like "name", "description", or "material" identifies the commodity.
-2. **Select Scope**: Choose the material category (worksheet) and the specific targeted material.
-3. **Configure Sensitivity**: Adjust the volatility threshold depending on standard market stability for the product (e.g., 5% "High Sensitivity" or 15% "Severe Shocks").
-4. **Generate Hybrid Prediction**: Initiate the calculation engine to run mathematical forecasting and API-driven geopolitical sentiment auditing instantly.
-
-## Repository Setup and Execution
-**Prerequisites:** 
-- Python 3.9+ 
-- A valid DeepSeek API key 
-
-**Installation:**
 ```bash
-git clone https://github.com/VarunPandrangi/polymer-predictive-analysis.git
-cd polymer-predictive-analysis
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-**Environment Variables:**
-Create a `.streamlit/secrets.toml` file in the root directory to store your API key securely:
-```toml
-DEEPSEEK_API_KEY = "your-deepseek-api-key-here"
-```
+Open `http://localhost:8501`. Adjust the change threshold or upload an `.xlsx` or `.xls` workbook.
 
-**Running the Application Locally:**
-```bash
-streamlit run app.py
-```
+## Workbook format
 
-## Potential Business Value
-This project bridges the gap between pure quantitative math and actual market awareness. By identifying exactly *when* major spikes happened and telling an LLM to investigate the macro context of *why* they happened, it provides procurement teams an essential "second opinion" on whether an apparent statistical trend is likely to continue or reverse due to external friction.
+Use one worksheet per category and one row per material. Use a **Description**, **Name**, or **Material** column and dates as the price-column headers. Dates can be Excel dates, `DD.MM.YYYY`, or `YYYY-MM-DD`. Prices are numeric values in INR.
 
----
-*Note: This architecture is easily adaptable to function with OpenAI's GPT models or other major LLM platforms simply by altering the base URL layer in the OpenAI client configuration.*
+| Description | 31.01.2025 | 28.02.2025 | 31.03.2025 |
+| --- | ---: | ---: | ---: |
+| Polypropylene | 96 | 98 | 109 |
+
+The baseline uses the last observed price in each month and carries it forward through missing months. With at least three observed months it fits Holt's linear trend. Short or constant series use the last observed price. Thresholds compare consecutive observations, so a gap in the workbook can make a change span several months.
+
+## Optional DeepSeek commentary
+
+Set `DEEPSEEK_API_KEY` in your environment or in `.streamlit/secrets.toml`. A request sends the selected material name, its price history, and the baseline to DeepSeek. The generated text describes possible explanations and contains no live market verification. The chart, baseline, and volatility table remain available without the service.
