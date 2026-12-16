@@ -2,11 +2,13 @@ import json
 import math
 import os
 import re
+import warnings
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from openai import OpenAI, OpenAIError
+from statsmodels.tools.sm_exceptions import ConvergenceWarning
 from statsmodels.tsa.holtwinters import Holt
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -56,13 +58,44 @@ def calculate_significant_shifts(prices, threshold):
     }).loc[(changes.abs().ge(threshold) & previous.gt(0)).values]
 
 
+def forecast_monthly(monthly, steps):
+    last = float(monthly.dropna().iloc[-1])
+    flat = [last] * steps
+    if monthly.count() < 3 or monthly.nunique() == 1:
+        return flat, "Last observed price"
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ConvergenceWarning)
+            fit = Holt(monthly.ffill(), initialization_method="estimated").fit()
+        forecast = [float(value) for value in fit.forecast(steps)]
+        if all(math.isfinite(value) for value in forecast):
+            return [max(0.0, value) for value in forecast], "Holt linear trend"
+    except (ConvergenceWarning, ValueError, OverflowError):
+        pass
+    return flat, "Last observed price"
+
+
 def calculate_statistical_forecast(prices):
     monthly = prices.resample("ME").last()
-    if monthly.count() < 3 or monthly.nunique() == 1:
-        return [float(prices.iloc[-1])] * 2, "Flat baseline"
-    fitted = Holt(monthly.ffill(), initialization_method="estimated").fit()
-    forecast = fitted.forecast(3)
-    return [float(forecast.iloc[0]), float(forecast.iloc[2])], "Holt linear trend"
+    forecast, method = forecast_monthly(monthly, steps=3)
+    return [forecast[0], forecast[2]], method
+
+
+def backtest_forecast(monthly):
+    positions = [i for i in range(1, len(monthly)) if pd.notna(monthly.iloc[i])][-6:]
+    errors = []
+    for i in positions:
+        training = monthly.iloc[:i]
+        if training.count() < 3:
+            continue
+        actual = monthly.iloc[i]
+        prediction, _ = forecast_monthly(training, steps=1)
+        errors.append({
+            "Forecast month": monthly.index[i].strftime("%b %Y"),
+            "Trend absolute error": abs(float(actual) - prediction[0]),
+            "Last price absolute error": abs(float(actual) - float(training.dropna().iloc[-1])),
+        })
+    return pd.DataFrame(errors)
 
 
 def get_api_key():
@@ -144,6 +177,17 @@ def render_app():
     one_month.metric("1-month forecast", f"₹{baseline[0]:,.2f}")
     three_months.metric("3-month forecast", f"₹{baseline[1]:,.2f}")
     st.caption(method)
+
+    with st.expander("How well did the forecast work on earlier months?"):
+        errors = backtest_forecast(prices.resample("ME").last())
+        if errors.empty:
+            st.write("At least four months with observed prices are needed for a backtest.")
+        else:
+            averages = errors[["Trend absolute error", "Last price absolute error"]].mean()
+            st.write(
+                f"Trend MAE: ₹{averages.iloc[0]:,.2f} · Last-price MAE: ₹{averages.iloc[1]:,.2f}"
+            )
+            st.dataframe(errors.round(2), hide_index=True)
 
     st.subheader("Price changes")
     if shifts.empty:

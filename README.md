@@ -2,6 +2,8 @@
 
 A Streamlit dashboard that turns historical material-price spreadsheets into a chart, a list of large price changes, and one- and three-month baseline forecasts. The app opens with a synthetic polypropylene example and runs locally without an API key.
 
+![Streamlit forecasts and a backtest using synthetic material prices](docs/screenshots/forecast-demo.jpg)
+
 ## Run locally
 
 Requires Python 3.11 or 3.12.
@@ -26,3 +28,15 @@ The baseline uses the last observed price in each month and carries it forward t
 ## Optional DeepSeek commentary
 
 Set `DEEPSEEK_API_KEY` in your environment or in `.streamlit/secrets.toml`. A request sends the selected material name, its price history, and the baseline to DeepSeek. The generated text describes possible explanations and contains no live market verification. The chart, baseline, and volatility table remain available without the service.
+
+## Review a forecast before using it
+
+The rolling backtest measures one-month-ahead errors on the most recent observed months. Each forecast uses only prices available before the target month. The table compares Holt's trend with the last-observed-price benchmark, skips missing target months, and reports MAE in INR.
+
+```mermaid
+flowchart LR
+  A["Workbook or synthetic example"] --> B["Material price series"]
+  B --> C["Volatility and monthly forecast"]
+  B --> D["Rolling backtest"]
+  C --> E["Optional market commentary"]
+```
