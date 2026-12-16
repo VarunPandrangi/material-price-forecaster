@@ -4,6 +4,8 @@ A Streamlit dashboard that turns historical material-price spreadsheets into a c
 
 ![Streamlit forecasts and a backtest using synthetic material prices](docs/screenshots/forecast-demo.jpg)
 
+[3D price view](docs/screenshots/price-in-depth.jpg) plots price, time, and change from the previous month. Drag the chart or use the arrow keys to rotate it.
+
 ## Run locally
 
 Requires Python 3.11 or 3.12.

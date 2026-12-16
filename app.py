@@ -11,6 +11,7 @@ from openai import OpenAI, OpenAIError
 from statsmodels.tools.sm_exceptions import ConvergenceWarning
 from statsmodels.tsa.holtwinters import Holt
 from streamlit.errors import StreamlitSecretNotFoundError
+from depth_chart import render_depth_chart
 
 
 DEMO_PRICES = {
@@ -196,13 +197,13 @@ def render_app():
         one_month.metric("1-month forecast", f"₹{forecast[0]:,.2f}")
         three_months.metric("3-month forecast", f"₹{forecast[2]:,.2f}")
 
-        history, review = st.tabs(["Price outlook", "Backtest"])
+        history, space, review = st.tabs(["Price outlook", "3D price changes", "Backtest"])
+        forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
         with history:
             figure = go.Figure()
             figure.add_scatter(x=prices.index, y=prices, name="Observed", mode="lines+markers",
                                line={"color": "#433326", "width": 2.8},
                                marker={"size": 7}, hovertemplate="₹%{y:,.2f}<extra>Observed</extra>")
-            forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
             figure.add_scatter(x=[prices.index[-1], *forecast_dates], y=[prices.iloc[-1], *forecast],
                                name="Projected", mode="lines+markers",
                                line={"color": "#aa461e", "dash": "dot", "width": 2.8},
@@ -214,6 +215,21 @@ def render_app():
                                  xaxis={"showgrid": False}, legend={"orientation": "h", "y": 1.08})
             st.plotly_chart(figure, config={"displayModeBar": False})
             st.caption(f"{method} · Prices in INR")
+        with space:
+            observed = monthly.dropna()
+            projected = pd.Series([observed.iloc[-1], *forecast],
+                                  index=[observed.index[-1], *forecast_dates])
+            start = observed.index[0]
+            render_depth_chart(
+                [
+                    ((observed.index - start).days, observed, observed.diff().fillna(0), "#b6d9fb"),
+                    ((projected.index - start).days, projected, projected.diff().fillna(0), "#ffbd8f"),
+                ],
+                title="Observed in blue · Projected in copper",
+                vertical="Price (₹)",
+                depth="Monthly change (₹)",
+            )
+            st.caption("The third axis shows the price change from the previous observation or forecast month.")
         with review:
             errors = backtest_forecast(monthly)
             if errors.empty:
