@@ -5,7 +5,7 @@ import re
 import warnings
 
 import pandas as pd
-import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 from openai import OpenAI, OpenAIError
 from statsmodels.tools.sm_exceptions import ConvergenceWarning
@@ -136,73 +136,109 @@ def query_deepseek_analysis(api_key, material, prices, shifts, baseline):
 
 def render_app():
     st.set_page_config(page_title="Material Price Forecaster", layout="wide")
+    st.markdown(
+        """<style>
+        .stApp { background:#f3efe7; color:#262018; }
+        .block-container { max-width:1320px; padding-top:3rem; padding-bottom:2rem; }
+        h1 { font:600 clamp(2.6rem,5.5vw,5.4rem)/.94 Georgia,serif !important; letter-spacing:-.064em; }
+        [data-testid="stMetric"] { padding:.78rem 1rem; border-top:3px solid #aa461e; background:#fffaf1; }
+        [data-testid="stMetricValue"] { font-variant-numeric:tabular-nums; }
+        [data-testid="stHeader"] { background:#f3efe7; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
     st.title("Material Price Forecaster")
+    st.caption("Review monthly prices, volatility, and how the forecast performed on past observations.")
 
-    uploaded_file = st.file_uploader("Pricing workbook", type=["xlsx", "xls"])
-    if uploaded_file is None:
-        st.caption("Using synthetic prices for the demo. Upload a workbook to analyze your own data.")
-        material = "Polypropylene (demo)"
-        prices = isolate_time_series(pd.Series(DEMO_PRICES))
-    else:
-        try:
-            sheets = load_excel_data(uploaded_file)
-        except (ValueError, OSError, ImportError) as exc:
-            st.error(f"Could not open this workbook: {exc}")
-            return
-        sheet_name = st.selectbox("Worksheet", list(sheets))
-        frame = sheets[sheet_name]
-        column = next((col for label in ("description", "name", "material")
-                       for col in frame if label in str(col).lower()), None)
-        if column is None:
-            st.error("The worksheet needs a description, name, or material column.")
-            return
-        rows = frame.dropna(subset=[column])
-        if rows.empty:
-            st.warning("No material rows found in this worksheet.")
-            return
-        index = st.selectbox("Material", rows.index, format_func=lambda item: str(rows.at[item, column]))
-        material = str(rows.at[index, column])
-        prices = isolate_time_series(rows.loc[index])
-        if prices.empty:
-            st.warning("This row has no usable prices under date columns.")
-            return
-
-    prices = prices.rename("Price (INR)").rename_axis("Date")
-    st.plotly_chart(px.line(prices.reset_index(), x="Date", y="Price (INR)", markers=True))
-    threshold = st.slider("Price change threshold (%)", 5, 20, 8)
-    shifts = calculate_significant_shifts(prices, threshold / 100)
-    baseline, method = calculate_statistical_forecast(prices)
-    last, one_month, three_months = st.columns(3)
-    last.metric("Last price", f"₹{prices.iloc[-1]:,.2f}")
-    one_month.metric("1-month forecast", f"₹{baseline[0]:,.2f}")
-    three_months.metric("3-month forecast", f"₹{baseline[1]:,.2f}")
-    st.caption(method)
-
-    with st.expander("How well did the forecast work on earlier months?"):
-        errors = backtest_forecast(prices.resample("ME").last())
-        if errors.empty:
-            st.write("At least four months with observed prices are needed for a backtest.")
+    controls, main = st.columns([1, 3], gap="large")
+    with controls, st.container(border=True):
+        st.subheader("Price series")
+        uploaded_file = st.file_uploader("Pricing workbook", type=["xlsx", "xls"])
+        if uploaded_file is None:
+            material = "Polypropylene"
+            prices = isolate_time_series(pd.Series(DEMO_PRICES))
+            st.caption("Synthetic demo series")
         else:
-            averages = errors[["Trend absolute error", "Last price absolute error"]].mean()
-            st.write(
-                f"Trend MAE: ₹{averages.iloc[0]:,.2f} · Last-price MAE: ₹{averages.iloc[1]:,.2f}"
-            )
-            st.dataframe(errors.round(2), hide_index=True)
+            try:
+                sheets = load_excel_data(uploaded_file)
+            except (ValueError, OSError, ImportError) as exc:
+                st.error(f"Could not open this workbook: {exc}")
+                return
+            sheet_name = st.selectbox("Worksheet", list(sheets))
+            frame = sheets[sheet_name]
+            column = next((col for label in ("description", "name", "material")
+                           for col in frame if label in str(col).lower()), None)
+            if column is None:
+                st.error("The worksheet needs a description, name, or material column.")
+                return
+            rows = frame.dropna(subset=[column])
+            if rows.empty:
+                st.warning("No material rows found in this worksheet.")
+                return
+            index = st.selectbox("Material", rows.index, format_func=lambda item: str(rows.at[item, column]))
+            material = str(rows.at[index, column])
+            prices = isolate_time_series(rows.loc[index])
+            if prices.empty:
+                st.warning("This row has no usable prices under date columns.")
+                return
+        threshold = st.slider("Price change threshold (%)", 5, 20, 8)
+        shifts = calculate_significant_shifts(prices, threshold / 100)
+        count = len(shifts)
+        noun = "change" if count == 1 else "changes"
+        st.caption(f"{count} {noun} met the threshold")
 
-    st.subheader("Price changes")
-    if shifts.empty:
-        st.write("No price change met the selected threshold.")
-    else:
-        st.dataframe(shifts, hide_index=True)
+    monthly = prices.resample("ME").last()
+    forecast, method = forecast_monthly(monthly, steps=3)
+    with main:
+        st.subheader(material)
+        last, one_month, three_months = st.columns(3)
+        last.metric("Last price", f"₹{prices.iloc[-1]:,.2f}")
+        one_month.metric("1-month forecast", f"₹{forecast[0]:,.2f}")
+        three_months.metric("3-month forecast", f"₹{forecast[2]:,.2f}")
 
-    if key := get_api_key():
-        st.caption("Requesting commentary sends the selected material and price history to DeepSeek.")
-        if st.button("Request market commentary"):
-            with st.spinner("Requesting DeepSeek commentary…"):
-                try:
-                    st.write(query_deepseek_analysis(key, material, prices, shifts, baseline))
-                except (OpenAIError, ValueError):
-                    st.warning("DeepSeek commentary is unavailable. The baseline is still shown above.")
+        history, review = st.tabs(["Price outlook", "Backtest"])
+        with history:
+            figure = go.Figure()
+            figure.add_scatter(x=prices.index, y=prices, name="Observed", mode="lines+markers",
+                               line={"color": "#433326", "width": 2.8},
+                               marker={"size": 7}, hovertemplate="₹%{y:,.2f}<extra>Observed</extra>")
+            forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
+            figure.add_scatter(x=[prices.index[-1], *forecast_dates], y=[prices.iloc[-1], *forecast],
+                               name="Projected", mode="lines+markers",
+                               line={"color": "#aa461e", "dash": "dot", "width": 2.8},
+                               hovertemplate="₹%{y:,.2f}<extra>Projected</extra>")
+            figure.update_layout(height=355, margin={"l": 12, "r": 20, "t": 26, "b": 25},
+                                 template="plotly_white", font={"color": "#433326"},
+                                 paper_bgcolor="#fffaf1", plot_bgcolor="#fffaf1",
+                                 yaxis={"tickprefix": "₹", "gridcolor": "#e6dccc", "rangemode": "normal"},
+                                 xaxis={"showgrid": False}, legend={"orientation": "h", "y": 1.08})
+            st.plotly_chart(figure, config={"displayModeBar": False})
+            st.caption(f"{method} · Prices in INR")
+        with review:
+            errors = backtest_forecast(monthly)
+            if errors.empty:
+                st.info("At least four months with observed prices are needed for a backtest.")
+            else:
+                trend, flat = errors[["Trend absolute error", "Last price absolute error"]].mean()
+                m1, m2 = st.columns(2)
+                m1.metric("Trend MAE", f"₹{trend:,.2f}")
+                m2.metric("Last-price MAE", f"₹{flat:,.2f}")
+                st.dataframe(errors.round(2), hide_index=True)
+
+        st.subheader("Price changes")
+        if shifts.empty:
+            st.write("No price change met the selected threshold.")
+        else:
+            st.dataframe(shifts, hide_index=True)
+
+        if key := get_api_key():
+            st.caption("Requesting commentary sends the selected material and price history to DeepSeek.")
+            if st.button("Request market commentary"):
+                with st.spinner("Requesting DeepSeek commentary…"):
+                    try:
+                        st.write(query_deepseek_analysis(key, material, prices, shifts, [forecast[0], forecast[2]]))
+                    except (OpenAIError, ValueError):
+                        st.warning("DeepSeek commentary is unavailable. The forecast is still shown above.")
 
 
 if __name__ == "__main__":
