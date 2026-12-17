@@ -140,9 +140,9 @@ def render_app():
     st.markdown(
         """<style>
         .stApp { background:#f3efe7; color:#262018; }
-        .block-container { max-width:1480px; padding-top:2.4rem; padding-bottom:2rem; }
+        .block-container { max-width:1480px; padding-top:4.25rem; padding-bottom:2rem; }
         .forecast-masthead { padding:clamp(1rem,3.5vw,2.6rem); background:radial-gradient(ellipse at 92% 0%,#5c4036,#1f2533 46%); color:#fff5e6; border-bottom:4px solid #c5744c; }
-        .forecast-masthead h1 { color:inherit; font:600 clamp(2.4rem,5vw,4.85rem)/.96 Georgia,serif !important; letter-spacing:-.058em; margin:0; }
+        .forecast-masthead h1 { color:inherit; font:600 clamp(2.4rem,5vw,4.85rem)/1.05 Georgia,serif !important; letter-spacing:-.058em; margin:0; }
         .forecast-masthead p { color:#eddbca; margin:.7rem 0 0; max-width:53ch; }
         [data-testid="stMetric"] { padding:.55rem .8rem; border-top:2px solid #aa461e; background:#fffaf1; }
         [data-testid="stMetricValue"] { font-variant-numeric:tabular-nums; }
