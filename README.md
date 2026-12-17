@@ -2,7 +2,7 @@
 
 A Streamlit dashboard that turns historical material-price spreadsheets into a chart, a list of large price changes, and one- and three-month baseline forecasts. The app opens with a synthetic polypropylene example and runs locally without an API key.
 
-![Streamlit forecasts and a backtest using synthetic material prices](docs/screenshots/forecast-demo.jpg)
+![Price outlook with change alerts and forecast comparisons for the sample workbook](docs/screenshots/fresh-material-outlook.jpg)
 
 [3D price view](docs/screenshots/price-in-depth.jpg) plots price, time, and change from the previous month. Drag the chart or use the arrow keys to rotate it.
 
@@ -15,7 +15,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Open `http://localhost:8501`. Adjust the change threshold or upload an `.xlsx` or `.xls` workbook.
+Open `http://localhost:8501`. Adjust the change threshold or upload an `.xlsx` or `.xls` workbook. In **Price outlook**, toggle the last-price baseline to compare it with the trend. **Download forecast CSV** exports both projections for further analysis.
 
 ## Workbook format
 

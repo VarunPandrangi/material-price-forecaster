@@ -140,18 +140,23 @@ def render_app():
     st.markdown(
         """<style>
         .stApp { background:#f3efe7; color:#262018; }
-        .block-container { max-width:1320px; padding-top:3rem; padding-bottom:2rem; }
-        h1 { font:600 clamp(2.6rem,5.5vw,5.4rem)/.94 Georgia,serif !important; letter-spacing:-.064em; }
-        [data-testid="stMetric"] { padding:.78rem 1rem; border-top:3px solid #aa461e; background:#fffaf1; }
+        .block-container { max-width:1480px; padding-top:4.25rem; padding-bottom:2rem; }
+        .forecast-masthead { padding:clamp(1rem,3.5vw,2.6rem); background:radial-gradient(ellipse at 92% 0%,#5c4036,#1f2533 46%); color:#fff5e6; border-bottom:4px solid #c5744c; }
+        .forecast-masthead h1 { color:inherit; font:600 clamp(2.4rem,5vw,4.85rem)/1.05 Georgia,serif !important; letter-spacing:-.058em; margin:0; }
+        .forecast-masthead p { color:#eddbca; margin:.7rem 0 0; max-width:53ch; }
+        [data-testid="stMetric"] { padding:.55rem .8rem; border-top:2px solid #aa461e; background:#fffaf1; }
         [data-testid="stMetricValue"] { font-variant-numeric:tabular-nums; }
         [data-testid="stHeader"] { background:#f3efe7; }
         </style>""",
         unsafe_allow_html=True,
     )
-    st.title("Material Price Forecaster")
-    st.caption("Review monthly prices, volatility, and how the forecast performed on past observations.")
+    st.markdown(
+        '<header class="forecast-masthead"><h1>Material Price Forecaster</h1>'
+        '<p>Plan a purchasing budget with observed prices, a baseline forecast, and a backtest.</p></header>',
+        unsafe_allow_html=True,
+    )
 
-    controls, main = st.columns([1, 3], gap="large")
+    controls, main = st.columns([1, 3.3], gap="large")
     with controls, st.container(border=True):
         st.subheader("Price series")
         uploaded_file = st.file_uploader("Pricing workbook", type=["xlsx", "xls"])
@@ -183,6 +188,7 @@ def render_app():
                 st.warning("This row has no usable prices under date columns.")
                 return
         threshold = st.slider("Price change threshold (%)", 5, 20, 8)
+        compare_flat = st.checkbox("Show last-price baseline", value=True)
         shifts = calculate_significant_shifts(prices, threshold / 100)
         count = len(shifts)
         noun = "change" if count == 1 else "changes"
@@ -190,15 +196,20 @@ def render_app():
 
     monthly = prices.resample("ME").last()
     forecast, method = forecast_monthly(monthly, steps=3)
+    forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
+    last_price = prices.iloc[-1]
+    recent = monthly.dropna()
+    previous = recent.iloc[-2] if len(recent) > 1 else 0
+    last_delta = f"{(last_price / previous - 1):+.1%} from previous month" if previous else None
     with main:
         st.subheader(material)
-        last, one_month, three_months = st.columns(3)
-        last.metric("Last price", f"₹{prices.iloc[-1]:,.2f}")
+        last, one_month, three_months, flagged = st.columns(4)
+        last.metric("Last price", f"₹{last_price:,.2f}", delta=last_delta, delta_color="off")
         one_month.metric("1-month forecast", f"₹{forecast[0]:,.2f}")
         three_months.metric("3-month forecast", f"₹{forecast[2]:,.2f}")
+        flagged.metric("Threshold crossings", len(shifts))
 
         history, space, review = st.tabs(["Price outlook", "3D price changes", "Backtest"])
-        forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
         with history:
             figure = go.Figure()
             figure.add_scatter(x=prices.index, y=prices, name="Observed", mode="lines+markers",
@@ -208,6 +219,13 @@ def render_app():
                                name="Projected", mode="lines+markers",
                                line={"color": "#aa461e", "dash": "dot", "width": 2.8},
                                hovertemplate="₹%{y:,.2f}<extra>Projected</extra>")
+            if compare_flat:
+                figure.add_scatter(
+                    x=[prices.index[-1], *forecast_dates], y=[last_price] * 4,
+                    name="Last-price baseline", mode="lines",
+                    line={"color": "#586b93", "dash": "dash", "width": 1.8},
+                    hovertemplate="₹%{y:,.2f}<extra>Last-price baseline</extra>",
+                )
             figure.update_layout(height=355, margin={"l": 12, "r": 20, "t": 26, "b": 25},
                                  template="plotly_white", font={"color": "#433326"},
                                  paper_bgcolor="#fffaf1", plot_bgcolor="#fffaf1",
@@ -215,6 +233,13 @@ def render_app():
                                  xaxis={"showgrid": False}, legend={"orientation": "h", "y": 1.08})
             st.plotly_chart(figure, config={"displayModeBar": False})
             st.caption(f"{method} · Prices in INR")
+            forecast_sheet = pd.DataFrame({
+                "Month": forecast_dates.strftime("%Y-%m"),
+                "Projected price (INR)": forecast,
+                "Last-price baseline (INR)": last_price,
+            })
+            st.download_button("Download forecast CSV", forecast_sheet.to_csv(index=False),
+                               file_name="material-price-outlook.csv", mime="text/csv")
         with space:
             observed = monthly.dropna()
             projected = pd.Series([observed.iloc[-1], *forecast],
