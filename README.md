@@ -1,6 +1,6 @@
 # Material Price Forecaster
 
-[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check)
 
 A Streamlit dashboard that turns historical material-price spreadsheets into a chart, a list of large price changes, and one- and three-month baseline forecasts. The app opens with a synthetic polypropylene example and runs locally without an API key.
 
@@ -18,6 +18,8 @@ python -m streamlit run app.py
 ```
 
 Open `http://localhost:8501`. Adjust the change threshold or upload an `.xlsx` or `.xls` workbook. In **Price outlook**, toggle the last-price baseline to compare it with the trend. **Download forecast CSV** exports both projections for further analysis.
+
+![Switch the baseline on or off, then open the backtest.](docs/screenshots/material.gif)
 
 ## Workbook format
 
@@ -45,6 +47,12 @@ flowchart LR
   C --> E["Optional market commentary"]
 ```
 
+The one-month backtest scores a month only when the immediately preceding month has an observed price.
+
+![Compare one-month errors in the backtest.](docs/screenshots/material-3.png)
+
+![Rotate the price-change chart to review the monthly series.](docs/screenshots/price-in-depth.jpg)
+
 ## Workflow overview
 
 ![Price analysis workflow](docs/workflow.svg)
@@ -66,7 +74,3 @@ flowchart LR
 **Expected result.** The CSV contains the trend projection and the last-price baseline. The backtest shows errors from earlier months.
 
 **If the check fails.** If no observations appear, check the worksheet column names and date formats. Use numeric prices in INR.
-
-## Screens and results
-
-![Interactive view of price and monthly change](docs/screenshots/price-in-depth.jpg)

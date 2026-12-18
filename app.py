@@ -83,7 +83,8 @@ def calculate_statistical_forecast(prices):
 
 
 def backtest_forecast(monthly):
-    positions = [i for i in range(1, len(monthly)) if pd.notna(monthly.iloc[i])][-6:]
+    positions = [i for i in range(1, len(monthly))
+                 if pd.notna(monthly.iloc[i]) and pd.notna(monthly.iloc[i - 1])][-6:]
     errors = []
     for i in positions:
         training = monthly.iloc[:i]
