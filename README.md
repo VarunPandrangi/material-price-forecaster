@@ -2,7 +2,7 @@
 
 A Streamlit dashboard that turns historical material-price spreadsheets into a chart, a list of large price changes, and one- and three-month baseline forecasts. The app opens with a synthetic polypropylene example and runs locally without an API key.
 
-![Price outlook with change alerts and forecast comparisons for the sample workbook](docs/screenshots/fresh-material-outlook.jpg)
+![Material Price Forecaster showing price outlook and baseline comparison](docs/screenshots/readme-preview.jpg)
 
 [3D price view](docs/screenshots/price-in-depth.jpg) plots price, time, and change from the previous month. Drag the chart or use the arrow keys to rotate it.
 
