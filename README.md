@@ -37,7 +37,7 @@ Set `DEEPSEEK_API_KEY` in your environment or in `.streamlit/secrets.toml`. A re
 
 ## Review a forecast before using it
 
-The rolling backtest measures one-month-ahead errors on the most recent observed months. Each forecast uses only prices available before the target month. The table compares Holt's trend with the last-observed-price benchmark, skips missing target months, and reports MAE in INR.
+Select **1 month** or **3 months** in **Backtest**. Each row shows the issue month, forecast month and method. The calculation uses only data available through the issue month. Compare forecast MAE with last-price MAE in INR. Lower values indicate smaller errors.
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ flowchart LR
   C --> E["Optional market commentary"]
 ```
 
-The one-month backtest scores a month only when the immediately preceding month has an observed price.
+Both the issue and target months must have observed prices. The backtest scores up to six eligible targets.
 
 ![Compare one-month errors in the backtest.](docs/screenshots/material-3.png)
 

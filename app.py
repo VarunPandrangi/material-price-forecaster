@@ -82,19 +82,23 @@ def calculate_statistical_forecast(prices):
     return [forecast[0], forecast[2]], method
 
 
-def backtest_forecast(monthly):
-    positions = [i for i in range(1, len(monthly))
-                 if pd.notna(monthly.iloc[i]) and pd.notna(monthly.iloc[i - 1])][-6:]
+def backtest_forecast(monthly, horizon=1):
+    if horizon not in (1, 3):
+        raise ValueError("Choose a one-month or three-month horizon.")
+    positions = [i for i in range(horizon, len(monthly))
+                 if pd.notna(monthly.iloc[i]) and pd.notna(monthly.iloc[i - horizon])][-6:]
     errors = []
     for i in positions:
-        training = monthly.iloc[:i]
+        training = monthly.iloc[:i - horizon + 1]
         if training.count() < 3:
             continue
         actual = monthly.iloc[i]
-        prediction, _ = forecast_monthly(training, steps=1)
+        prediction, method = forecast_monthly(training, steps=horizon)
         errors.append({
             "Forecast month": monthly.index[i].strftime("%b %Y"),
-            "Trend absolute error": abs(float(actual) - prediction[0]),
+            "Issued": training.index[-1].strftime("%b %Y"),
+            "Method": method,
+            "Forecast absolute error": abs(float(actual) - prediction[-1]),
             "Last price absolute error": abs(float(actual) - float(training.dropna().iloc[-1])),
         })
     return pd.DataFrame(errors)
@@ -199,9 +203,8 @@ def render_app():
     forecast, method = forecast_monthly(monthly, steps=3)
     forecast_dates = pd.date_range(monthly.index[-1], periods=4, freq="ME")[1:]
     last_price = prices.iloc[-1]
-    recent = monthly.dropna()
-    previous = recent.iloc[-2] if len(recent) > 1 else 0
-    last_delta = f"{(last_price / previous - 1):+.1%} from previous month" if previous else None
+    previous = monthly.iloc[-2] if len(monthly) > 1 else None
+    last_delta = f"{(last_price / previous - 1):+.1%} from previous month" if pd.notna(previous) and previous > 0 else None
     with main:
         st.subheader(material)
         last, one_month, three_months, flagged = st.columns(4)
@@ -257,13 +260,15 @@ def render_app():
             )
             st.caption("The third axis shows the price change from the previous observation or forecast month.")
         with review:
-            errors = backtest_forecast(monthly)
+            horizon = st.radio("Forecast horizon", [1, 3], horizontal=True,
+                               format_func=lambda n: "1 month" if n == 1 else "3 months")
+            errors = backtest_forecast(monthly, horizon)
             if errors.empty:
-                st.info("At least four months with observed prices are needed for a backtest.")
+                st.info("Use three observed prices through the issue month and an observed price at the selected horizon.")
             else:
-                trend, flat = errors[["Trend absolute error", "Last price absolute error"]].mean()
+                trend, flat = errors[["Forecast absolute error", "Last price absolute error"]].mean()
                 m1, m2 = st.columns(2)
-                m1.metric("Trend MAE", f"₹{trend:,.2f}")
+                m1.metric("Forecast MAE", f"₹{trend:,.2f}")
                 m2.metric("Last-price MAE", f"₹{flat:,.2f}")
                 st.dataframe(errors.round(2), hide_index=True)
 
